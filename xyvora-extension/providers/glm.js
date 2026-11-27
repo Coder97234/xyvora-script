@@ -35,9 +35,14 @@ const XVProvider = (() => {
     assistantItem: ".chat-assistant",
     anyItem: ".user-message, .chat-assistant",
     thinking: ".thinking-chain-container",
-    editor: "#chat-input",
+    // #chat-input is a placeholder-named textarea; a Svelte redeploy can drop
+    // the id, so keep the structural shapes as fallbacks.
+    editor: "#chat-input, textarea[data-slot='textarea-control'], .chat-input textarea, form textarea, div[contenteditable='true'][role='textbox']",
     composer: ".messageInputContainer",
-    sendBtn: "#send-message-button",
+    // #send-message-button is the long-standing id; the 2026 Svelte build also
+    // renders an unnamed button inside a labelled "Send Message" wrapper, and a
+    // plain submit inside the composer form. Enter is the final fallback.
+    sendBtn: "#send-message-button, button[aria-label='Send Message'], button[aria-label*='Send'], form button[type='submit'], [class*='send-button']",
     // code-block wrapper carries a copy button; the JSON survives in textContent.
     copyCodeBtn: ".copy-code-button",
     codeWrap: 'div[class*="rounded-xl"]',

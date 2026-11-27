@@ -32,7 +32,12 @@ const XVProvider = (() => {
     userMod: "d29f3d7d", // hashed modifier on user turns (one-liner to update if DeepSeek redeploys)
     userBubble: ".fbb737a4", // user text bubble (secondary signal)
     box: ".ds-markdown",
-    editor: "textarea", // DeepSeek uses a real <textarea>, NOT a contenteditable
+    // DeepSeek's web composer is a <textarea> on most accounts, but its own
+    // desktop client (dsh 0.2.1+, Oct 2026) and a staged web rollout moved it to
+    // a Lexical contenteditable div[role="textbox"][data-composer-input]. Keep
+    // the textarea first; the rest are fallbacks so one rollout cannot kill the
+    // provider outright.
+    editor: "textarea, [data-composer-input][contenteditable='true'], [data-composer-card] [contenteditable='true'], div[contenteditable='true'][role='textbox']",
     // The inline "edit this message" box is DeepSeek's design-system bordered
     // textarea (.ds-textarea--bordered), mounted UP in the turn list. The bottom
     // composer is NOT wrapped in one - so this scopes getEditor() away from it.
@@ -40,7 +45,9 @@ const XVProvider = (() => {
     thinking: ".ds-think-content",
     markdown: ".ds-markdown",
     generating: ".ds-loading",
-    sendBtn: ".ds-button--primary",
+    // The round primary button is the send arrow; the 2026 composer additionally
+    // exposes a plain submit button and an aria-labelled Send control.
+    sendBtn: ".ds-button--primary, div[role='button'].ds-button--primary, form button[type='submit'], button[aria-label*='Send'], button[aria-label*='send'], button[data-testid*='send']",
     stopBtn: ".ds-button--primary",
     // surfaces where DeepSeek shows errors / limit modals / toasts
     errorSurfaces:
@@ -153,11 +160,13 @@ const XVProvider = (() => {
     // editor. Skip any textarea inside that DS component; the composer isn't one.
     return site.find((e) => !e.closest(S.msgEditBox)) || site[0] || null;
   };
-  // The composer is a <textarea>, so its live content is .value (NOT textContent).
+  // A <textarea> keeps its live content in .value (NOT textContent); a
+  // contenteditable composer keeps it in textContent. Support both.
+  const isTextarea = (e) => !!e && e.tagName === "TEXTAREA";
   const editorText = () => {
     const e = getEditor();
     if (!e) return "";
-    return (e.value != null ? e.value : e.textContent || "");
+    return isTextarea(e) ? (e.value || "") : (e.textContent || "");
   };
 
   // Lock / unlock the user textarea during agent activity. `readonly` blocks
@@ -166,6 +175,11 @@ const XVProvider = (() => {
   function setInputLock(on) {
     const ed = getEditor();
     if (!ed) return;
+    if (!isTextarea(ed)) {
+      // Lexical/ProseMirror composer: contenteditable is the only lock.
+      try { ed.setAttribute("contenteditable", on ? "false" : "true"); } catch {}
+      return;
+    }
     if (on) {
       if (!ed.dataset.xvPlaceholder) ed.dataset.xvPlaceholder = ed.getAttribute("placeholder") || "";
       ed.setAttribute("readonly", "");
@@ -629,6 +643,26 @@ const XVProvider = (() => {
   // the native prototype setter so React's onChange fires, then dispatch an input
   // event, then click the primary send button (Enter inserts a newline).
   function setTextareaValue(el, v) {
+    if (!isTextarea(el)) {
+      // contenteditable composer: select-all then insert, then tell the editor
+      // its state changed (without the input event the send button stays off).
+      el.focus();
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+      const lines = String(v).split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i]) document.execCommand("insertText", false, lines[i]);
+        if (i < lines.length - 1) document.execCommand("insertLineBreak");
+      }
+      try {
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+      } catch {
+        try { el.dispatchEvent(new Event("input", { bubbles: true })); } catch {}
+      }
+      return;
+    }
     const proto = window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype;
     const setter = proto && Object.getOwnPropertyDescriptor(proto, "value");
     if (setter && setter.set) setter.set.call(el, v);
@@ -972,7 +1006,7 @@ const XVProvider = (() => {
       // Version beacon: stamp the loaded build onto <html> so a reload can be
       // confirmed from the page (read document.documentElement.dataset.xvDsVer).
       // BUMP DS_VER on meaningful deepseek.js changes worth verifying live.
-      try { document.documentElement.setAttribute("data-xv-ds-ver", "2026-09_unified-model"); } catch {}
+      try { document.documentElement.setAttribute("data-xv-ds-ver", "2026-11_lexical-composer"); } catch {}
     },
     // turns
     allItems, isUserItem, isAssistantItem, itemText, classifyText,

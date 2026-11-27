@@ -47,9 +47,13 @@ const XVProvider = (() => {
     // executed, and its quoted command JSON keeps the chip flapping. All reply
     // reads (itemText/classifyText/readAssistant) and the camouflage exclude it.
     thinking: ".thinking-container",
-    editor: ".chat-input-editor",
+    // Lexical editor inside the composer; keep structural fallbacks in case the
+    // class is hashed differently on a rollout.
+    editor: ".chat-input-editor, .chat-input-editor [contenteditable='true'], .chat-input [contenteditable='true'], div[contenteditable='true'][role='textbox']",
     composer: ".chat-box",
-    sendBtn: ".send-button-container",
+    // The send control has moved between the container and its inner button
+    // across Kimi builds; both are accepted, plus the composer form's submit.
+    sendBtn: ".send-button-container, .send-button-container button, button[class*='send-button'], form button[type='submit'], button[aria-label*='Send']",
     // Kimi's own agentic mode. UPDATED for K3 (validated live 2026-07-30): the
     // old `.tool-switch` toggle next to the "+" is GONE - that slot is now a
     // `.toolkit-trigger-btn` menu - and the model dropdown no longer offers an

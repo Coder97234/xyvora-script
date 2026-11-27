@@ -96,6 +96,8 @@
     { name: "Qwen", url: "https://chat.qwen.ai/" },
     { name: "Arena", url: "https://arena.ai/text/direct" },
     { name: "Meta AI", url: "https://www.meta.ai/" },
+    // Multi-model aggregator: GPT, Claude, Gemini, Grok, Llama, Qwen, DeepSeek…
+    { name: "1min.AI", url: "https://app.1min.ai/chat-with-ai" },
   ];
 
   const A = {
@@ -2855,7 +2857,7 @@
       setupCard = document.createElement("div");
       setupCard.id = "xv-setup";
       setupCard.hidden = true;
-      const guideBtn = `<a id="xv-setup-video" href="${GITHUB_URL}#setup" target="_blank" rel="noopener">▶︎ Read the setup guide</a>`;
+      const guideBtn = `<a id="xv-setup-video" href="${GITHUB_URL}#readme" target="_blank" rel="noopener">▶︎ Read the setup guide</a>`;
       setupCard.innerHTML =
         `<div id="xv-setup-head"><span id="xv-setup-logo">Xyvora Scripts</span><span id="xv-setup-tag">Setup</span></div>` +
         `<div id="xv-setup-sub">The <b>Bridge</b> is what connects this chat to Roblox Studio. Three steps and you're running.</div>` +
@@ -3211,7 +3213,7 @@
       b.className = "xv-banner limit";
       // The setup tutorial lives INSIDE this banner (not as a separate card) so it
       // can never overlap the alert - the previous standalone onboarding card did.
-      const videoLink = `<a class="xv-banner-video" href="${GITHUB_URL}#setup" target="_blank" rel="noopener">▶︎ Setup guide</a>`;
+      const videoLink = `<a class="xv-banner-video" href="${GITHUB_URL}#readme" target="_blank" rel="noopener">▶︎ Setup guide</a>`;
       b.innerHTML = `<div class="xv-banner-t">⚠ Lost connection to Xyvora</div>
         <div class="xv-banner-m">The Xyvora bridge stopped on your PC. Restart it (run start.bat and keep Roblox Studio open): the agent will reconnect automatically as soon as it is detected again.</div>
         <div class="xv-banner-acts">${videoLink}<button class="xv-banner-x">Close</button></div>`;

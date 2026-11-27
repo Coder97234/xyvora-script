@@ -34,7 +34,9 @@ const XVProvider = (() => {
     anyItem: "user-query, model-response",
     reply: "message-content",
     thinking: "model-thoughts",
-    editor: ".ql-editor[contenteditable='true']",
+    // Quill composer. The rich-textarea wrapper is the Angular component name
+    // and survives Quill upgrades; the bare contenteditable is the last resort.
+    editor: ".ql-editor[contenteditable='true'], rich-textarea .ql-editor, rich-textarea [contenteditable='true'], [contenteditable='true'][role='textbox']",
     inputArea: "input-area-v2",
     codeWrap: "code-block",
     errorSurfaces: 'mat-snack-bar-container,[role="alert"],[class*="error-message"]',

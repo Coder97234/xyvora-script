@@ -63,20 +63,39 @@ const XVProvider = (() => {
   let diag = () => {}; // injected by core via init()
 
   const S = {
-    msg: "[data-message-author-role]",
+    // Turn discovery. ChatGPT ships several layouts and A/B variants, so this is
+    // a UNION resolved in one pass (see allItems):
+    //   [data-message-author-role]         - classic (2023 -> 2026-09)
+    //   [data-turn-key]                    - 2026-10+ one node per prompt/answer
+    //   [data-content-search-unit-key]     - 2026-09 unit shape (:user / :assistant)
+    //   [data-chatgpt-search-unit-key]     - variant of the above
+    //   li[data-message-role]              - 2026-11 share-page transcript
+    msg: "[data-message-author-role],[data-turn-key],[data-content-search-unit-key],[data-chatgpt-search-unit-key],li[data-message-role]",
     userRole: "user",
     assistantRole: "assistant",
-    reply: ".markdown",
-    editor: "#prompt-textarea",
+    // Assistant BODY. .markdown is the classic container; the 2026 layouts carry
+    // data-markdown-text-style="assistant-message" / data-assistant-markdown-root.
+    // A turn with none of them is read as a whole (see itemText).
+    reply: ".markdown, [data-assistant-markdown-root], [data-markdown-text-style='assistant-message'], [data-markdown-text-style*='assistant']",
+    // Composer. #prompt-textarea survived until 2026-09; the current signed-in
+    // composer is a bare ProseMirror div[contenteditable][role=textbox] inside
+    // form[data-chatgpt-composer] (no id at all). #prompt-textarea stays first:
+    // the mobile site and older accounts are still served it.
+    editor: "#prompt-textarea, form[data-chatgpt-composer] [contenteditable='true'], [data-composer-input] [contenteditable='true'], div.ProseMirror[contenteditable='true'], [contenteditable='true'][role='textbox']",
     // The ONE submit control; its data-testid says whether it is currently a
     // send or a stop button (see isStopBtn). Id first - it survives testid churn.
-    submitBtn: "#composer-submit-button, button[data-testid='send-button'], button[data-testid='stop-button']",
+    // data-testid survived on the buttons longer than on the composer, but the
+    // 2026 layout only guarantees aria-label ("Send"/"Stop") and type=submit.
+    submitBtn: "#composer-submit-button, button[data-testid='send-button'], button[data-testid='stop-button'], button[data-testid='composer-submit-button'], form[data-chatgpt-composer] button[type='submit'], form[data-chatgpt-composer] button[aria-label]",
     // Kept for installSendHooks, which needs to recognise a click on the native
     // stop control wherever it lives.
-    stopBtn: "button[data-testid='stop-button']",
+    stopBtn: "button[data-testid='stop-button'], button[data-testid='composer-stop-button'], button[aria-label='Stop streaming']",
     codeWrap: "pre",
     // composer frame: the <form> that wraps the ProseMirror editor.
     errorSurfaces: '[role="alert"],[data-testid*="error"],[class*="error-message"]',
+    // The form that owns the composer (2026 layout). Used to scope the send
+    // control so we never click the sidebar's or a dialog's submit button.
+    composerForm: "form[data-chatgpt-composer]",
   };
 
   const RE = {
@@ -115,7 +134,58 @@ const XVProvider = (() => {
   };
 
   // ── Turn classification ───────────────────────────────────────────────────
-  const role = (item) => (item && item.getAttribute ? item.getAttribute("data-message-author-role") : null);
+  // ChatGPT has shipped at least four conversation markups, and rollouts are
+  // STAGED, so two users on the same day can get different ones. Role is read
+  // from whichever attribute the live layout provides:
+  //
+  //   [data-message-author-role]="user|assistant"   classic
+  //   [data-turn-key] + [data-user-message-bubble] / assistant body  2026-10
+  //   [data-content-search-unit-key="<turn>:<i>:<role>"]            2026-09
+  //   [data-chatgpt-search-unit-key$=":user|:assistant"]            2026-09/11
+  //   li[data-message-role="user|assistant"]                        2026-11 share
+  //
+  // Reading only data-message-author-role (what this file did until 1.7) made
+  // every turn invisible on the new layouts: no reply was ever detected, so the
+  // agent sat on "waiting for reply" forever. That is the ChatGPT bug.
+  const ATTR_ROLE = (item) => {
+    try { return item.getAttribute("data-message-author-role"); } catch { return null; }
+  };
+  const ATTR_TURN = (item) => {
+    try { return item.getAttribute("data-turn"); } catch { return null; }
+  };
+  const ROLE_RE = /(^|[:_-])(user|assistant)($|[:_-])|(^|[:_-])(user|assistant)\d*$/i;
+  function role(item) {
+    if (!item || !item.getAttribute) return null;
+    const direct = ATTR_ROLE(item) || ATTR_TURN(item) ||
+      item.getAttribute("data-message-role") ||
+      item.getAttribute("data-conversation-role");
+    if (direct === "user" || direct === "assistant") return direct;
+
+    // Role encoded in an attribute VALUE ("<turn>:<index>:assistant",
+    // "...:user", "tk:...:assistant"). Match the LAST role word in the string.
+    for (const a of ["data-content-search-unit-key", "data-chatgpt-search-unit-key", "data-turn-key"]) {
+      const v = item.getAttribute(a);
+      if (!v) continue;
+      const m = String(v).toLowerCase().match(ROLE_RE);
+      if (m) {
+        const r = (m[2] || m[5] || "").toLowerCase();
+        if (r === "user" || r === "assistant") return r;
+      }
+    }
+
+    // Structural fallbacks. A turn that CONTAINS the user bubble is a user turn
+    // (the bubble only ever appears in a prompt); a turn that contains an
+    // assistant markdown body is an answer. Check user first: the bubble exists
+    // only in prompts, so it is the stronger signal.
+    try {
+      if (item.querySelector("[data-user-message-bubble], [data-user-message-copy]")) return "user";
+      if (item.querySelector(S.reply)) return "assistant";
+      const sr = item.getAttribute("aria-label") || "";
+      if (/^(your message|votre message|tu mensaje|deine nachricht)\b/i.test(sr.trim())) return "user";
+      if (/^(chatgpt said|chatgpt a dit|chatgpt dijo)\b/i.test(sr.trim())) return "assistant";
+    } catch {}
+    return null;
+  }
   const isUserItem = (item) => role(item) === S.userRole;
   const isAssistantItem = (item) => role(item) === S.assistantRole;
 
@@ -217,11 +287,37 @@ const XVProvider = (() => {
   }
 
   // ── DOM primitives ────────────────────────────────────────────────────────
-  const allItems = () => [...document.querySelectorAll(S.msg)];
+  // One logical turn can match SEVERAL selectors at once (a data-turn-key node
+  // that also carries a data-content-search-unit-key descendant, or a `<li>`
+  // inside a turn group). Matching the union naively would count one reply two
+  // or three times, which breaks every count-based "is there a new reply" gate.
+  // Keep only the OUTERMOST match of each nested cluster: walk document order
+  // and drop any node that already sits inside an accepted one.
+  const allItems = () => {
+    const raw = [...document.querySelectorAll(S.msg)];
+    if (raw.length < 2) return raw;
+    const out = [];
+    for (const n of raw) {
+      let nested = false;
+      for (const kept of out) {
+        try { if (kept !== n && kept.contains(n)) { nested = true; break; } } catch {}
+      }
+      if (!nested) out.push(n);
+    }
+    return out;
+  };
   const assistantItems = () => allItems().filter(isAssistantItem);
   const assistantCount = () => assistantItems().length;
   const userCount = () => allItems().filter(isUserItem).length;
-  const getEditor = () => document.querySelector(S.editor);
+  const getEditor = () => {
+    const e = document.querySelector(S.editor);
+    // Guard: the union selector can match the hidden mirror textarea the 2026
+    // composer keeps beside the ProseMirror div. Always take a contenteditable
+    // when one exists, so typing lands where the user sees text.
+    if (e && e.tagName !== "TEXTAREA" && e.isContentEditable !== false) return e;
+    const ce = document.querySelector("[contenteditable='true'][role='textbox'], form[data-chatgpt-composer] [contenteditable='true']");
+    return ce || e;
+  };
   const editorText = () => {
     const e = getEditor();
     return e ? e.textContent || "" : "";
@@ -343,9 +439,35 @@ const XVProvider = (() => {
   // sendButton() cheerfully returns the stop square and every guarded click is
   // refused. That is exactly what stranded a tool result in the composer and
   // raised "ChatGPT did not accept the injected message after 4 attempts".
-  const isStopBtn = (b) => !!b && b.getAttribute("data-testid") === "stop-button";
+  // 2026 layout: the buttons carry no data-testid, only aria-label / a square
+  // stop glyph, so "is this a stop button" must not rely on the testid alone.
+  const STOP_RE = /^(stop|arr[eê]ter|detener|stoppen)\b|stop (streaming|generating|respond)/i;
+  const isStopBtn = (b) => {
+    if (!b) return false;
+    const t = b.getAttribute("data-testid") || "";
+    if (t === "stop-button" || t === "composer-stop-button") return true;
+    if (t === "send-button" || t === "composer-submit-button") return false;
+    const label = (b.getAttribute("aria-label") || "").trim();
+    if (label && STOP_RE.test(label)) return true;
+    // ChatGPT's stop control is icon-only with a "square" path in some builds.
+    try {
+      if (b.querySelector('rect[width][height]') && !b.querySelector("path[d]")) return true;
+    } catch {}
+    return false;
+  };
+  // Prefer a control INSIDE the composer form (the 2026 layout renders other
+  // submit buttons elsewhere - sidebar composer, dialogs). Fall back to the
+  // document-wide selector for the classic layout, where the form is not
+  // marked.
   const submitButton = () => {
-    const b = document.querySelector(S.submitBtn);
+    let b = null;
+    const form = document.querySelector(S.composerForm);
+    if (form) {
+      for (const c of form.querySelectorAll("button#composer-submit-button, button[data-testid='send-button'], button[data-testid='stop-button'], button[data-testid='composer-submit-button'], button[type='submit'], button[aria-label]")) {
+        if (c && c.offsetParent !== null) { b = c; break; }
+      }
+    }
+    if (!b) b = document.querySelector(S.submitBtn);
     return b && b.offsetParent !== null ? b : null;
   };
   const sendButton = () => {
@@ -354,7 +476,8 @@ const XVProvider = (() => {
   };
   const stopButton = () => {
     const b = submitButton();
-    return b && isStopBtn(b) ? b : null;
+    if (b && isStopBtn(b)) return b;
+    return document.querySelector(S.stopBtn);
   };
 
   // ── Generation detection ──────────────────────────────────────────────────
@@ -586,10 +709,28 @@ const XVProvider = (() => {
     if (lines.length > INSERT_CHUNK_LINES) diag("send.insertDone", { lines: lines.length, ms: Date.now() - t0 });
   }
 
+  // ProseMirror (and the 2026 composer, which is the same engine behind a new
+  // wrapper) updates its internal state from the DOM only on a real input
+  // event. document.execCommand("insertText") mutates the DOM but the site's
+  // React state can stay stale - the text is visible while the send button
+  // stays disabled. Dispatching ONE input event after the typing finishes is
+  // what re-enables it (verified by three independent projects against the
+  // 2026 composer). Harmless on the classic layout.
+  function syncEditorState(ed) {
+    try {
+      ed.dispatchEvent(new InputEvent("input", {
+        bubbles: true, composed: true, inputType: "insertText",
+      }));
+    } catch {
+      try { ed.dispatchEvent(new Event("input", { bubbles: true })); } catch {}
+    }
+  }
+
   // Typing is the ONLY path for injected sends: it is slower, but it produces a
   // real inline message instead of a file attachment (see pasteEditorText).
   async function setEditorText(ed, text) {
     await typeEditorText(ed, text);
+    syncEditorState(ed);
   }
 
   async function typeAndSend(text, images) {

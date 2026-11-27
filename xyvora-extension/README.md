@@ -1,8 +1,8 @@
-# Xyvora Scripts - AI Roblox Studio Agent (ChatGPT, DeepSeek, Gemini, Kimi, GLM, Qwen, Arena, Meta AI)
+# Xyvora Scripts - AI Roblox Studio Agent (ChatGPT, DeepSeek, Gemini, Kimi, GLM, Qwen, Arena, Meta AI, 1min.AI)
 
-Control Roblox Studio with AI, for free. Xyvora Scripts turns a normal AI chat (ChatGPT, DeepSeek, Google Gemini, Kimi, GLM, Qwen, Arena, or Meta AI) into an agent that builds and scripts your Roblox game for you: just describe what you want, and it reads/edits scripts, runs Luau, inspects the game tree, and generates assets directly in Roblox Studio. No API key, no terminal, no coding required.
+Control Roblox Studio with AI, for free. Xyvora Scripts turns a normal AI chat (ChatGPT, DeepSeek, Google Gemini, Kimi, GLM, Qwen, Arena, Meta AI or 1min.AI) into an agent that builds and scripts your Roblox game for you: just describe what you want, and it reads/edits scripts, runs Luau, inspects the game tree, and generates assets directly in Roblox Studio. No API key, no terminal, no coding required.
 
-It's a Chrome/Edge browser extension plus a small local bridge that connects the chat to Roblox Studio through the official MCP server. **DeepSeek is the recommended provider.** ChatGPT, Gemini, Kimi, GLM, Qwen, Arena and Meta AI also work. On ChatGPT, screenshots and image input are disabled on purpose (its free tier caps files/images on a separate quota from messages, so vision would only work part of the day); ChatGPT also summarises its own context in long sessions, so Xyvora Scripts re-states its operating instructions periodically (shown as a "Reminder" chip) to stop it forgetting it can run commands. Gemini and Kimi can be less stable: Gemini tends to stop using the Roblox tools in long sessions, and Kimi sometimes reaches for its own native tools instead of the Roblox commands. On Arena, keep the mode dropdown on **Direct** (Xyvora Scripts only supports Direct mode).
+It's a Chrome/Edge browser extension plus a small local bridge that connects the chat to Roblox Studio through the official MCP server. **DeepSeek is the recommended provider.** ChatGPT, Gemini, Kimi, GLM, Qwen, Arena, Meta AI and 1min.AI also work. On 1min.AI, pick a chat model (its media generators cannot drive the agent). On ChatGPT, screenshots and image input are disabled on purpose (its free tier caps files/images on a separate quota from messages, so vision would only work part of the day); ChatGPT also summarises its own context in long sessions, so Xyvora Scripts re-states its operating instructions periodically (shown as a "Reminder" chip) to stop it forgetting it can run commands. Gemini and Kimi can be less stable: Gemini tends to stop using the Roblox tools in long sessions, and Kimi sometimes reaches for its own native tools instead of the Roblox commands. On Arena, keep the mode dropdown on **Direct** (Xyvora Scripts only supports Direct mode).
 
 ## Setup
 
@@ -52,6 +52,8 @@ providers/arena.js    same interface for Arena / arena.ai (React DOM, multi-mode
                       playground, A/B-comparison auto-commit, Direct-mode gate) (global XVProvider)
 providers/meta.js     same interface for Meta AI / meta.ai (React DOM, textarea
                       composer, JSON-viewer + code-collapse masking)   (global XVProvider)
+providers/1min.js     same interface for 1min.AI / app.1min.ai (multi-model
+                      aggregator; layered heuristic selectors, chat-model gate) (global XVProvider)
 background.js         WebSocket to the local bridge (provider-agnostic)
 ```
 
@@ -64,9 +66,13 @@ background.js         WebSocket to the local bridge (provider-agnostic)
 Smoke tests (plain Node, no dependencies - run them from this directory):
 
 - `node test-parser.js` - the command parser (`core/parser.js`).
-- `node test-chatgpt.js` - ChatGPT reply reading (`providers/chatgpt.js`),
-  driven against a stub DOM: CodeMirror line joining, the `data-xv-cm`
-  MAIN-world tap that long code blocks depend on, and subtree exclusion.
+- `node test-chatgpt.js` - ChatGPT reply reading and layout detection
+  (`providers/chatgpt.js`), driven against a stub DOM: CodeMirror line joining,
+  the `data-xv-cm` MAIN-world tap that long code blocks depend on, subtree
+  exclusion, plus the classic / 2026-09 / 2026-10 / 2026-11 turn layouts.
+- `node test-providers.js` - the provider CONTRACT for all nine providers: every
+  member the core calls, an empty page must not throw, and no malformed
+  selector strings.
 
 Both print `PASS`/`FAIL` per case and exit non-zero on failure.
 

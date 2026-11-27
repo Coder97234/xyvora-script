@@ -3,7 +3,7 @@ const REPO_URL = "https://github.com/Coder97234/xyvora-script";
 const SUPPORTED_HOSTS = [
   "chat.deepseek.com", "deepseek.com", "chatgpt.com", "chat.openai.com",
   "gemini.google.com", "www.kimi.ai", "kimi.ai",
-  "chat.z.ai", "chat.qwen.ai", "arena.ai", "www.meta.ai", "meta.ai",
+  "chat.z.ai", "chat.qwen.ai", "arena.ai", "www.meta.ai", "meta.ai", "app.1min.ai",
 ];
 const DEFAULT_AI_URL = "https://chat.deepseek.com/";
 

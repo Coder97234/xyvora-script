@@ -41,10 +41,10 @@ const XVProvider = (() => {
     assistantItem: ".qwen-chat-message-assistant",
     anyItem: ".qwen-chat-message",
     reply: ".response-message-content",
-    editor: "textarea.message-input-textarea",
+    editor: "textarea.message-input-textarea, .message-input textarea, form textarea, div[contenteditable='true'][role='textbox']",
     composer: ".message-input-wrapper",
-    sendBtn: "button.send-button",
-    stopBtn: "button.stop-button",
+    sendBtn: "button.send-button, button[id*='send'], button[aria-label*='Send'], form button[type='submit']",
+    stopBtn: "button.stop-button, button[id*='stop'], button[aria-label*='Stop']",
     codeWrap: "pre.qwen-markdown-code",
     errorSurfaces: '[role="alert"],[class*="toast"],[class*="error"],[class*="alert"],[class*="notification"],[class*="ant-message"],[class*="message-notice"]',
   };

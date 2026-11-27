@@ -2,6 +2,38 @@
 
 All notable changes to Xyvora Scripts are documented here.
 
+## [1.7.0] - 2026-11-27
+
+### Fixed
+- **ChatGPT: works again on the 2026-09 → 2026-11 layouts.** chatgpt.com dropped
+  `#prompt-textarea`, `data-testid="send-button"` and `data-message-author-role`
+  on signed-in accounts (staged rollouts, several shapes live at once). Every
+  turn was invisible and the send button was never found, so the agent waited
+  for a reply that could not arrive. Turn discovery is now a deduplicated union
+  of all five known markups (`data-message-author-role`, `data-turn-key`,
+  `data-content-search-unit-key`, `data-chatgpt-search-unit-key`,
+  `li[data-message-role]`), role is read from the attribute value or the
+  structure, the composer falls back to
+  `form[data-chatgpt-composer] [contenteditable]`, the send control to
+  `type=submit` / aria-label, and typing now dispatches the `input` event
+  ProseMirror needs before it enables Send.
+- **DeepSeek: contenteditable composer.** DeepSeek's input is no longer always a
+  `<textarea>` (its desktop client and some web accounts use a Lexical
+  `[data-composer-input]` div). The old path wrote `.value` on a div, which
+  silently sent nothing. Both composer types are now typed into, locked and read
+  correctly.
+- **Every provider: no more single-selector send/editor.** Remix, Kimi, GLM,
+  Meta and Gemini gained fallback chains for send, stop, editor and new-chat;
+  Arena accepts a ProseMirror composer. A single renamed class can no longer
+  leave the agent unable to send.
+
+### Added
+- **New provider: 1min.AI (`app.1min.ai`).** A multi-model aggregator, so the
+  provider is a layered heuristic (selector chains + stream-growth detection)
+  with a gate that warns when a media generator is selected instead of a chat
+  model.
+- **`test-providers.js`** - a contract test for all nine providers.
+
 ## [1.6.0] - 2026-11-27
 
 ### Changed

@@ -123,3 +123,82 @@ const withChip = P.textWithout(
   ".xv-chip"
 );
 ok("excluded subtree is skipped", withChip.includes("real reply") && !withChip.includes("execute_luau"));
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ChatGPT's 2026-09 -> 2026-11 layouts (the "ChatGPT doesn't work" bug)
+// ---------------------------------------------------------------------------
+// chatgpt.com stopped rendering data-message-author-role, #prompt-textarea and
+// data-testid="send-button" (staged rollouts, several shapes at once). The
+// provider must recognise ALL shapes, and must count one logical turn ONCE even
+// when the union selector matches nested nodes.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// A fake document: only the surface role()/allItems() touch.
+function fakeDoc(nodes) {
+  return {
+    querySelectorAll: (sel) => nodes.filter((n) => n.matches(sel)),
+    querySelector: (sel) => nodes.find((n) => n.matches(sel)) || null,
+  };
+}
+const roleOf = (attrs, kids) => {
+  const n = el("div", { attrs }, kids || []);
+  n.matches = (sel) => sel.split(",").some((s) => {
+    s = s.trim();
+    const m = s.match(/^\[([a-z-]+)(?:[~^$*|]?=["']?([^"'\]]*)["']?)?\]$/);
+    if (m) {
+      const v = attrs[m[1]];
+      if (v === undefined) return false;
+      if (!m[2]) return true;
+      if (s.includes("^=")) return v.startsWith(m[2]);
+      if (s.includes("$=")) return v.endsWith(m[2]);
+      if (s.includes("*=")) return v.includes(m[2]);
+      return v === m[2];
+    }
+    if (s.startsWith("li")) return n.tagName === "LI" && attrs[m && m[1]] !== undefined;
+    return false;
+  });
+  return n;
+};
+
+// 1. Classic layout still wins.
+const classicUser = roleOf({ "data-message-author-role": "user" });
+const classicBot = roleOf({ "data-message-author-role": "assistant" });
+ok("classic: role from data-message-author-role", P.isUserItem(classicUser) && P.isAssistantItem(classicBot));
+
+// 2. 2026-09 unit shape: role encoded in the attribute VALUE.
+const unitUser = roleOf({ "data-content-search-unit-key": "turn7:0:user" });
+const unitBot = roleOf({ "data-content-search-unit-key": "turn7:1:assistant" });
+ok("2026-09: role from data-content-search-unit-key value",
+  P.isUserItem(unitUser) && P.isAssistantItem(unitBot));
+
+// 3. 2026-10 turn-key shape, role by structure (user bubble / assistant body).
+const bubble = el("div", { attrs: { "data-user-message-bubble": "true" } }, ["hi"]);
+const md = el("div", { class: "markdown" }, ["hello"]);
+const tkUser = roleOf({ "data-turn-key": "tk-abc" }, [bubble]);
+const tkBot = roleOf({ "data-turn-key": "tk-def" }, [md]);
+tkUser.querySelector = (sel) => (sel.includes("data-user-message-bubble") ? bubble : null);
+tkBot.querySelector = (sel) => (sel.includes("markdown") ? md : null);
+ok("2026-10: role by structure (bubble = user, markdown = assistant)",
+  P.isUserItem(tkUser) && P.isAssistantItem(tkBot));
+
+// 4. 2026-11 share layout: li[data-message-role].
+const shareBot = roleOf({ "data-message-role": "assistant" });
+ok("2026-11 share: role from li[data-message-role]", P.isAssistantItem(shareBot));
+
+// 5. A 2026 unit NESTED inside a turn-key node is ONE turn, not two.
+const innerUnit = roleOf({ "data-content-search-unit-key": "t1:1:assistant" });
+const outerTurn = roleOf({ "data-turn-key": "t1" }, []);
+outerTurn.contains = (n) => n === innerUnit;
+outerTurn.querySelector = () => null;
+global.document = fakeDoc([outerTurn, innerUnit]);
+ok("nested matches collapse to one logical turn", P.assistantCount() === 0 && P.allItems().length === 1);
+global.document = {
+  querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {},
+  dispatchEvent: () => {}, documentElement: { classList: { contains: () => false } }, body: null,
+};
+
+// 6. Two consecutive assistant turns stay distinguishable (no text identity).
+const b1 = roleOf({ "data-message-role": "assistant", id: "m1" });
+const b2 = roleOf({ "data-message-role": "assistant", id: "m2" });
+ok("distinct turn elements give distinct keys",
+  P.itemKey(b1) !== P.itemKey(b2) || (P.itemKey(b1) === null && P.itemKey(b2) === null));

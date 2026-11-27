@@ -229,11 +229,15 @@ const XVProvider = (() => {
   // textarea (#xv-root) so the send hooks' "not on a chat page" guard holds on
   // login/OAuth pages that have no site composer.
   const getEditor = () => {
-    for (const e of document.querySelectorAll("form textarea")) {
+    // Arena's composer is a <textarea> today; a TipTap/ProseMirror div has been
+    // observed on arena.ai/text variants, so fall back to one instead of
+    // reporting "input box not found" if the textarea ever goes away.
+    for (const e of document.querySelectorAll("form textarea, .ProseMirror[contenteditable='true'], div[contenteditable='true'][role='textbox']")) {
       if (!e.closest("#xv-root")) return e;
     }
     return null;
   };
+  const isTextarea = (e) => !!e && e.tagName === "TEXTAREA";
   const editorText = () => {
     const e = getEditor();
     if (!e) return "";
@@ -418,6 +422,26 @@ const XVProvider = (() => {
   // React's onChange fires, dispatch an input event, wait for the submit button
   // to re-enable, then click it (Enter would insert a newline).
   function setTextareaValue(el, v) {
+    if (!isTextarea(el)) {
+      // contenteditable fallback: select-all + insert, then one input event so
+      // the editor's own state (and its send button) catches up.
+      el.focus();
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+      const lines = String(v).split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i]) document.execCommand("insertText", false, lines[i]);
+        if (i < lines.length - 1) document.execCommand("insertLineBreak");
+      }
+      try {
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+      } catch {
+        try { el.dispatchEvent(new Event("input", { bubbles: true })); } catch {}
+      }
+      return;
+    }
     const proto = window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype;
     const setter = proto && Object.getOwnPropertyDescriptor(proto, "value");
     if (setter && setter.set) setter.set.call(el, v);

@@ -59,9 +59,9 @@ const XVProvider = (() => {
     // "composer-input"> with the image inline. So key on the testid (not the tag)
     // and pick the visible one - see getEditor().
     input: '[data-testid="composer-input"]',
-    sendBtn: '[data-testid="composer-send-button"]',
-    stopBtn: '[data-testid="composer-stop-button"]',
-    newChat: '[data-testid="new-chat-button"]',
+    sendBtn: '[data-testid="composer-send-button"], button[aria-label*="Send"], button[aria-label*="Envoyer"], form button[type="submit"]',
+    stopBtn: '[data-testid="composer-stop-button"], button[aria-label*="Stop"], button[aria-label*="Arrêter"]',
+    newChat: '[data-testid="new-chat-button"], a[href="/"], button[aria-label*="New chat"], button[aria-label*="Nouveau"]',
     // Response-mode dropdown: the button shows the current mode ("Instantané" /
     // "Réflexion"); its menu options are think_fast (Instantané) and think_hard
     // (Réflexion). We force think_hard - Instantané gives markedly worse replies.
